@@ -24,6 +24,7 @@ import {
   getClubEvents,
   getClubEventSubmissions,
   getClubTeamProgress,
+  invalidateClubEventCache,
   submitClubEvent,
   updateClubEvent,
 } from '../../../services/club-events'
@@ -66,6 +67,7 @@ group.route(
     if (result === 'notFound') return res.badClubEvent()
     if (result === 'schedule') return res.badClubEventSchedule()
     if (result === 'frozen') return res.badClubEventFrozen()
+    await invalidateClubEventCache(ctx.var.redis, params.id)
     return res.goodClubEventUpdate(result)
   }
 )
@@ -77,7 +79,8 @@ group.route(GetClubEventRouteV2, async ({ res, ctx, user, params }) => {
     params.id,
     user?.id,
     access.canManageArchives,
-    isClubMember
+    isClubMember,
+    ctx.var.redis
   )
   if (!result) return res.badClubEvent()
   return res.goodClubEvent(result)
@@ -102,6 +105,9 @@ group.route(
     if (result === 'notFound') return res.badClubEvent()
     if (result === 'closed') return res.badClubEventClosed()
     if (result === 'forbidden') return res.badPerms()
+    if (result === 'correct') {
+      await invalidateClubEventCache(ctx.var.redis, params.id)
+    }
     return res.goodClubEventSubmit({ result })
   }
 )
@@ -111,6 +117,7 @@ group.route(ArchiveClubEventRouteV2, async ({ res, ctx, user, params }) => {
   const result = await archiveClubEvent(ctx.var.db, params.id)
   if (result === 'notFound') return res.badClubEvent()
   if (result === 'closed') return res.badClubEventClosed()
+  await invalidateClubEventCache(ctx.var.redis, params.id)
   return res.goodClubEventArchive(result)
 })
 group.route(GetClubEventSubmissionsRouteV2, async ({ res, ctx, user, params }) => {
@@ -124,6 +131,7 @@ group.route(DeleteClubEventSolveRouteV2, async ({ res, ctx, user, params }) => {
     return res.badPerms()
   const ok = await deleteClubEventSolve(ctx.var.db, params.id, params.solveId)
   if (!ok) return res.badClubEvent()
+  await invalidateClubEventCache(ctx.var.redis, params.id)
   return res.goodClubEventSolveDelete({ id: params.solveId })
 })
 group.route(AddClubEventChallengesRouteV2, async ({ res, ctx, user, params, body }) => {
@@ -136,6 +144,7 @@ group.route(AddClubEventChallengesRouteV2, async ({ res, ctx, user, params, body
     params.id,
     body.challengeIds
   )
+  await invalidateClubEventCache(ctx.var.redis, params.id)
   return res.goodClubEventChallengesAdd({ added })
 })
 group.route(DeleteClubEventChallengeRouteV2, async ({ res, ctx, user, params }) => {
@@ -147,6 +156,7 @@ group.route(DeleteClubEventChallengeRouteV2, async ({ res, ctx, user, params }) 
     params.challengeId
   )
   if (!ok) return res.badClubEvent()
+  await invalidateClubEventCache(ctx.var.redis, params.id)
   return res.goodClubEventChallengeDelete({ challengeId: params.challengeId })
 })
 group.route(GetClubTeamProgressRouteV2, async ({ res, ctx, user }) => {

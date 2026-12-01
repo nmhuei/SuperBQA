@@ -1,5 +1,6 @@
 import { VerifyRouteV2 } from '@rctf/types'
 import { checkTeamIpLimit } from '../../../../services/anticheat'
+import { rateLimitAuthByIp } from '../../../../services/rate-limit'
 import { checkLoginVerification } from '../../../../cache/auth-cache'
 import {
   createToken,
@@ -16,6 +17,11 @@ import { divisionAllowed } from '../../../../util/acl'
 import authGroup from '../group'
 
 authGroup.route(VerifyRouteV2, async ({ ctx, body, res }) => {
+  const timeLeft = await rateLimitAuthByIp(ctx.var.redis, ctx.var.ip)
+  if (timeLeft !== undefined) {
+    return res.badRateLimit({ timeLeft })
+  }
+
   const result = await parseTokenWithMultipleKinds(
     [TokenKind.Verify, TokenKind.Team],
     body.verifyToken
@@ -85,7 +91,6 @@ authGroup.route(VerifyRouteV2, async ({ ctx, body, res }) => {
             'Team has reached the maximum limit of 4 devices/IPs. Device #5 has been blocked and a security violation has been reported to organizers.',
           data: {
             maxIps: 4,
-            activeIps: ipCheck.activeIps,
           },
         },
         403

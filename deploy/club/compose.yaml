@@ -16,6 +16,11 @@ services:
     restart: unless-stopped
     stop_grace_period: 45s
     read_only: true
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: ${RCTF_APP_MEM_LIMIT:-1536m}
+    cpus: ${RCTF_APP_CPUS:-1.5}
     tmpfs:
       - /tmp:size=256m,mode=1777
     ports:
@@ -31,7 +36,9 @@ services:
       RCTF_DATABASE_USERNAME: rctf
       RCTF_DATABASE_DATABASE: rctf
       RCTF_DATABASE_PASSWORD: ${RCTF_DATABASE_PASSWORD:?Generate a database password}
+      RCTF_DATABASE_MAX_POOL_SIZE: ${RCTF_DATABASE_MAX_POOL_SIZE:-25}
       RCTF_DATABASE_MIGRATE: before
+      RCTF_ANTICHEAT_IP_TTL_SECONDS: ${RCTF_ANTICHEAT_IP_TTL_SECONDS:-14400}
       RCTF_REDIS_HOST: redis
       RCTF_REDIS_PORT: '6379'
       RCTF_REDIS_DATABASE: '0'
@@ -64,6 +71,12 @@ services:
     image: postgres:18.0
     restart: unless-stopped
     stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: ${RCTF_POSTGRES_MEM_LIMIT:-1024m}
+    cpus: ${RCTF_POSTGRES_CPUS:-1.0}
+    shm_size: ${RCTF_POSTGRES_SHM_SIZE:-256m}
     environment:
       POSTGRES_USER: rctf
       POSTGRES_DB: rctf
@@ -85,9 +98,20 @@ services:
     image: redis:8.2.6
     restart: unless-stopped
     stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: ${RCTF_REDIS_MEM_LIMIT:-512m}
+    cpus: ${RCTF_REDIS_CPUS:-0.5}
     environment:
       REDIS_PASSWORD: ${RCTF_REDIS_PASSWORD:?Generate a Redis password}
-    command: ['sh', '-c', 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+      REDIS_MAXMEMORY: ${RCTF_REDIS_MAXMEMORY:-384mb}
+    command:
+      [
+        'sh',
+        '-c',
+        'exec redis-server --appendonly yes --maxmemory "$$REDIS_MAXMEMORY" --maxmemory-policy volatile-lru --requirepass "$$REDIS_PASSWORD"',
+      ]
     volumes:
       - redis:/data
     networks:

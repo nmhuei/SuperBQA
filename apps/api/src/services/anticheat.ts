@@ -4,6 +4,13 @@ import { createToken, TokenKind } from '../lib/tokens'
 import { createUserInternal } from './users'
 
 export const MAX_IPS_PER_TEAM = 4
+const DEFAULT_IP_TTL_SECONDS = 4 * 3600 // 4 hours sliding window
+const VIOLATION_DEDUP_TTL_SECONDS = 120
+
+const getIpTtlSeconds = (): number => {
+  const raw = Number(process.env.RCTF_ANTICHEAT_IP_TTL_SECONDS)
+  return Number.isFinite(raw) && raw >= 60 ? Math.floor(raw) : DEFAULT_IP_TTL_SECONDS
+}
 
 export interface IpViolation {
   id: string
@@ -20,7 +27,7 @@ export interface IpViolation {
 /**
  * Checks if the request IP is allowed for the team.
  * If team already has 4 distinct IPs and a 5th arrives:
- * blocks and records the violation.
+ * blocks and records the violation (deduplicated per team+IP).
  */
 export const checkTeamIpLimit = async (
   redis: TypedRedis,
@@ -28,7 +35,7 @@ export const checkTeamIpLimit = async (
   clientIp: string,
   path: string,
   method: string
-): Promise<{ allowed: boolean; activeIps?: string[] }> => {
+): Promise<{ allowed: boolean }> => {
   // Admins are exempt from the 4-IP limit
   if (user.perms > 0) {
     return { allowed: true }
@@ -37,63 +44,54 @@ export const checkTeamIpLimit = async (
   // Normalise IP (trim, ipv6 mapping)
   const normalizedIp = clientIp.trim().replace(/^::ffff:/, '')
   const setKey = `anticheat:team_ips:${user.id}`
+  const ttlSeconds = getIpTtlSeconds().toString()
 
-  // Atomic IP check & registration via Lua to prevent race conditions
-  const allowed = await (redis as any).eval(
-    `
-    local key = KEYS[1]
-    local ip = ARGV[1]
-    local maxIps = tonumber(ARGV[2])
-    local ttl = tonumber(ARGV[3])
-
-    if redis.call('sismember', key, ip) == 1 then
-      return 1
-    end
-
-    local count = redis.call('scard', key)
-    if count < maxIps then
-      redis.call('sadd', key, ip)
-      redis.call('expire', key, ttl)
-      return 1
-    end
-
-    return 0
-    `,
-    1,
+  // Atomic IP check & registration via preloaded Lua command (EVALSHA)
+  const allowed = await redis.rctfCheckTeamIp(
     setKey,
     normalizedIp,
     MAX_IPS_PER_TEAM.toString(),
-    (14 * 86400).toString()
+    ttlSeconds
   )
 
   if (allowed === 1) {
     return { allowed: true }
   }
 
-  // 3. 5th IP (or more) detected! VIOLATION!
-  const activeIps = await redis.smembers(setKey)
-
-  const violation: IpViolation = {
-    id: crypto.randomUUID(),
-    teamId: user.id,
-    teamName: user.name,
-    division: user.division,
-    blockedIp: normalizedIp,
-    activeIps,
-    timestamp: Date.now(),
-    path,
-    method,
-  }
-
-  // Log violation and save to Redis list for Admin Panel
-  console.warn(
-    `[ANTI-CHEAT VIOLATION] Team "${user.name}" (${user.id}) blocked 5th IP: ${normalizedIp}. Active IPs: [${activeIps.join(', ')}]`
+  // Deduplicate alert logging per (team, blockedIp) to prevent alert queue flooding
+  const dedupKey = `anticheat:violation_dedup:${user.id}:${normalizedIp}`
+  const shouldRecord = await redis.set(
+    dedupKey,
+    '1',
+    'EX',
+    VIOLATION_DEDUP_TTL_SECONDS,
+    'NX'
   )
 
-  await redis.lpush('anticheat:violations', JSON.stringify(violation))
-  await redis.ltrim('anticheat:violations', 0, 500) // Keep last 500 reports
+  if (shouldRecord === 'OK') {
+    const activeIps = await redis.smembers(setKey)
 
-  return { allowed: false, activeIps }
+    const violation: IpViolation = {
+      id: crypto.randomUUID(),
+      teamId: user.id,
+      teamName: user.name,
+      division: user.division,
+      blockedIp: normalizedIp,
+      activeIps,
+      timestamp: Date.now(),
+      path,
+      method,
+    }
+
+    console.warn(
+      `[ANTI-CHEAT VIOLATION] Team "${user.name}" (${user.id}) blocked 5th IP: ${normalizedIp}. Active IPs: [${activeIps.join(', ')}]`
+    )
+
+    await redis.lpush('anticheat:violations', JSON.stringify(violation))
+    await redis.ltrim('anticheat:violations', 0, 500) // Keep last 500 reports
+  }
+
+  return { allowed: false }
 }
 
 /**

@@ -21,7 +21,14 @@ import { createRecomputeQueue } from './leaderboard-recompute'
 import { createLeaderboardTickRunner } from './leaderboard-runner'
 
 const logger = pino().child({ module: 'leaderboard-worker' })
-const { db } = createDatabase(config.database.sql)
+const workerSqlConfig =
+  typeof config.database.sql === 'string'
+    ? config.database.sql
+    : {
+        ...config.database.sql,
+        maxPoolSize: Math.min(config.database.sql.maxPoolSize, 8),
+      }
+const { db } = createDatabase(workerSqlConfig)
 const redis = await createRedis()
 const tickRunner = createLeaderboardTickRunner({
   db,

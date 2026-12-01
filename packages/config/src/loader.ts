@@ -74,6 +74,7 @@ export const loadEnvConfig = (): ConfigLayer => {
     ['user', getEnvString('RCTF_DATABASE_USERNAME')],
     ['password', getEnvString('RCTF_DATABASE_PASSWORD')],
     ['database', getEnvString('RCTF_DATABASE_DATABASE')],
+    ['maxPoolSize', getEnvInteger('RCTF_DATABASE_MAX_POOL_SIZE')],
   ])
 
   const redisUrl = getEnvString('RCTF_REDIS_URL')

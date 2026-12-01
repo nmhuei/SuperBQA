@@ -22,8 +22,21 @@ import {
   type ClubTeamProgressEvent,
 } from '@rctf/types'
 import { and, asc, count, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm'
+import type { TypedRedis } from '../cache/scripts'
 import { timingSafeEqual } from '../util/timing-safe-equal'
 import { getClubAccess, snapshotChallenge } from './club'
+
+const CLUB_EVENT_CACHE_TTL_SECONDS = 10
+const clubEventResultsCacheKey = (eventId: string) =>
+  `club_event:results:v1:${eventId}`
+
+export const invalidateClubEventCache = async (
+  redis: TypedRedis | undefined,
+  eventId: string
+): Promise<void> => {
+  if (!redis) return
+  await redis.del(clubEventResultsCacheKey(eventId)).catch(() => {})
+}
 
 type Db = DatabaseClient | DatabaseTx
 const summarySelection = {
@@ -187,7 +200,8 @@ export const getClubEvent = async (
   eventId: string,
   userId: string | undefined,
   canManage: boolean,
-  isClubMember = false
+  isClubMember = false,
+  redis?: TypedRedis
 ) => {
   const [summary] = await getClubEvents(
     db,
@@ -233,7 +247,31 @@ export const getClubEvent = async (
       solvedIds: solved.map(row => row.challengeId),
     }
   }
-  const results = await eventResults(db, eventId, canManage)
+
+  let results: Awaited<ReturnType<typeof eventResults>> | undefined
+  if (!canManage && redis) {
+    try {
+      const cached = await redis.get(clubEventResultsCacheKey(eventId))
+      if (cached) {
+        results = JSON.parse(cached) as Awaited<ReturnType<typeof eventResults>>
+      }
+    } catch {
+      results = undefined
+    }
+  }
+  if (!results) {
+    results = await eventResults(db, eventId, canManage)
+    if (!canManage && redis) {
+      await redis
+        .set(
+          clubEventResultsCacheKey(eventId),
+          JSON.stringify(results),
+          'EX',
+          CLUB_EVENT_CACHE_TTL_SECONDS
+        )
+        .catch(() => {})
+    }
+  }
   return {
     ...summary,
     challenges: results.challenges,
@@ -1051,7 +1089,8 @@ export const getClubTeamProgress = async (
 
 export const syncClubEventChallenge = async (
   db: DatabaseClient,
-  challenge: typeof challenges.$inferSelect
+  challenge: Pick<typeof challenges.$inferSelect, 'id' | 'data'>,
+  redis?: TypedRedis
 ) => {
   const activeEvents = await db
     .select({ id: clubEvents.id })
@@ -1080,6 +1119,12 @@ export const syncClubEventChallenge = async (
         inArray(clubEventChallenges.eventId, activeEventIds)
       )
     )
+
+  if (redis) {
+    await Promise.all(
+      activeEventIds.map(id => invalidateClubEventCache(redis, id))
+    )
+  }
 }
 
 export const syncAllActiveClubEventChallenges = async (db: DatabaseClient) => {

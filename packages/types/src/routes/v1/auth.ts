@@ -103,7 +103,13 @@ export const LoginRoute = defineRoute({
       })
     ),
   goodResponses: [GoodLogin],
-  badResponses: [BadUnknownUser, BadTokenVerification, BadCtftimeToken, BadPerms],
+  badResponses: [
+    BadUnknownUser,
+    BadTokenVerification,
+    BadCtftimeToken,
+    BadPerms,
+    BadRateLimit,
+  ],
   authRequired: false,
 })
 
@@ -145,6 +151,7 @@ export const VerifyRoute = defineRoute({
     BadKnownName,
     BadUnknownUser,
     BadPerms,
+    BadRateLimit,
   ],
   authRequired: false,
 })

@@ -18,6 +18,12 @@ export type TypedRedis = Redis & {
   rctfMergeGraph: GraphWriteCommand
   rctfReplaceGraph: GraphWriteCommand
   rctfRateLimit: (key: string, limit: string, ttlMs: string) => Promise<number>
+  rctfCheckTeamIp: (
+    key: string,
+    ip: string,
+    maxIps: string,
+    ttlSeconds: string
+  ) => Promise<number>
   hmget(key: string, fields: string[]): Promise<(string | null)[]>
 }
 
@@ -39,6 +45,10 @@ export const loadLuaCommands = async (redis: Redis): Promise<TypedRedis> => {
   redis.defineCommand('rctfRateLimit', {
     numberOfKeys: 1,
     lua: await loadLuaScript('rate-limit.lua'),
+  })
+  redis.defineCommand('rctfCheckTeamIp', {
+    numberOfKeys: 1,
+    lua: await loadLuaScript('check-team-ip.lua'),
   })
 
   return redis as TypedRedis

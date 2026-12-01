@@ -93,3 +93,7 @@ export const rateLimitRegisterByIp = (redis: TypedRedis, ip: string) =>
 // burst 2, 1 per 30min per email
 export const rateLimitRegisterByEmail = (redis: TypedRedis, email: string) =>
   rateLimit(redis, `rl:REGISTER_EMAIL:${email}`, 2, 3_600_000)
+
+// burst 30, 1 per 2s per IP for login/verify endpoints
+export const rateLimitAuthByIp = (redis: TypedRedis, ip: string) =>
+  rateLimit(redis, `rl:AUTH_IP:${ip}`, 30, 60_000)

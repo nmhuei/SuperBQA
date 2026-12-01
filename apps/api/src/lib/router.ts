@@ -291,7 +291,6 @@ export const declareRouter = <
               'Team has reached the maximum limit of 4 devices/IPs. Device #5 has been blocked and a security violation has been reported to organizers.',
             data: {
               maxIps: 4,
-              activeIps: ipCheck.activeIps,
             },
           },
           403

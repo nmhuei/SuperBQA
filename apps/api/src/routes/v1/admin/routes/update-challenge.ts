@@ -40,7 +40,7 @@ adminGroup.route(UpdateChallengeRoute, async ({ res, ctx, params, body }) => {
       params.id
     )
   }
-  await syncClubEventChallenge(ctx.var.db, updated)
+  await syncClubEventChallenge(ctx.var.db, updated, ctx.var.redis)
   forceLeaderboardUpdate(ctx.var.redis)
   return res.goodChallengeUpdate({
     id: updated.id,

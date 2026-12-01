@@ -94,6 +94,7 @@ export const VerifyRouteV2 = defineRoute({
     BadKnownName,
     BadUnknownUser,
     BadPerms,
+    BadRateLimit,
   ],
   authRequired: false,
 })

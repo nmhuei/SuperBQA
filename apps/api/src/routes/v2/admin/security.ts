@@ -1,3 +1,4 @@
+import { config } from '@rctf/config'
 import type { Hono } from 'hono'
 import { Permissions } from '@rctf/types'
 import type { AppEnv } from '../../../lib/app-env'
@@ -9,6 +10,9 @@ import {
   getSecurityAlerts,
   resetTeamIps,
 } from '../../../services/anticheat'
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const registerSecurityAdminRoutes = (app: Hono<AppEnv>) => {
   const getAdminUser = async (c: any) => {
@@ -74,6 +78,9 @@ export const registerSecurityAdminRoutes = (app: Hono<AppEnv>) => {
     }
 
     const teamId = c.req.param('id')
+    if (!UUID_RE.test(teamId)) {
+      return c.json({ kind: 'badBody', message: 'Invalid team ID format' }, 400)
+    }
     await resetTeamIps(c.var.redis, teamId)
     return c.json({
       kind: 'goodTeamIpsReset',
@@ -104,6 +111,10 @@ export const registerSecurityAdminRoutes = (app: Hono<AppEnv>) => {
     }
     if (!division || typeof division !== 'string') {
       return c.json({ kind: 'badBody', message: 'Division is required' }, 400)
+    }
+    const trimmedDivision = division.trim()
+    if (!Object.prototype.hasOwnProperty.call(config.divisions, trimmedDivision)) {
+      return c.json({ kind: 'badBody', message: 'Unknown division' }, 400)
     }
 
     const result = await createTeamByAdmin(c.var.db, c.var.redis, {
