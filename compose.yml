@@ -11,7 +11,7 @@ services:
       - no-new-privileges:true
     pids_limit: 256
     mem_limit: ${RCTF_APP_MEM_LIMIT:-1536m}
-    cpus: ${RCTF_APP_CPUS:-1.5}
+    cpus: ${RCTF_APP_CPUS:-0.85}
     tmpfs:
       - /tmp:size=256m,mode=1777
     ports:
@@ -39,7 +39,7 @@ services:
       - no-new-privileges:true
     pids_limit: 128
     mem_limit: ${RCTF_REDIS_MEM_LIMIT:-512m}
-    cpus: ${RCTF_REDIS_CPUS:-0.5}
+    cpus: ${RCTF_REDIS_CPUS:-0.35}
     networks:
       - db
     command:
@@ -69,7 +69,7 @@ services:
       - no-new-privileges:true
     pids_limit: 256
     mem_limit: ${RCTF_POSTGRES_MEM_LIMIT:-1024m}
-    cpus: ${RCTF_POSTGRES_CPUS:-1.0}
+    cpus: ${RCTF_POSTGRES_CPUS:-0.75}
     shm_size: ${RCTF_POSTGRES_SHM_SIZE:-256m}
     networks:
       - db
